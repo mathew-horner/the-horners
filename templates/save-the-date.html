@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% block body %}
+<body class="center">
+<main>
+  <div id="save-the-date">
+    <h1 class="big-fancy-text">Save the Date!</h1>
+    <p>for the wedding of</p>
+    <div id="bridget-mathew">
+      <span>Mathew</span>
+      <span>&</span>
+      <span>Bridget</span>
+    </div> 
+    <p id="date">April 22nd, 2026</p>
+    <p id="location">Honolulu, HI</p>
+    <p id="sentiment">{{ party }}, we would love for you to join us at our wedding!</p>
+    <p id="details">We know that coming to Hawaii for our wedding is asking a lot. While we would really miss you being there, we <i>completely</i> understand if you can't make it.<br/><br/>If you are certain that you won't be able to, please let us know. The final headcount is not due to the venue until 2 weeks before the wedding, and we will be sending out digital invitations with the ability to RSVP at a later time, so there is no rush on a decision!</p>
+    <p id="invite-to-follow">formal invitation to follow!</p>
+  </div> 
+</main>
+</body>
+{% endblock %}
