@@ -1,3 +1,4 @@
+use std::env;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -245,6 +246,15 @@ async fn main() {
         .route("/invites", post(create_invite))
         .with_state(state);
 
-    let listener = tokio::net::TcpListener::bind("0.0.0.0:80").await.unwrap();
+    let port: u16 = match env::var("PORT") {
+        Ok(port) => port.parse().unwrap(),
+        Err(env::VarError::NotPresent) => 80,
+        Err(error) => panic!("{error}"),
+    };
+
+    let listener = tokio::net::TcpListener::bind(("0.0.0.0", port))
+        .await
+        .unwrap();
+
     axum::serve(listener, app).await.unwrap();
 }
