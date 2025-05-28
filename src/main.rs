@@ -239,18 +239,19 @@ fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<(), Error> {
 #[tokio::main]
 async fn main() {
     env_logger::init();
-    let state = AppState::new().await;
-    let app = Router::new()
-        .route("/save-the-date", get(save_the_date))
-        .route("/style.css", get(style))
-        .route("/invites", post(create_invite))
-        .with_state(state);
 
     let port: u16 = match env::var("PORT") {
         Ok(port) => port.parse().unwrap(),
         Err(env::VarError::NotPresent) => 80,
         Err(error) => panic!("{error}"),
     };
+
+    let state = AppState::new().await;
+    let app = Router::new()
+        .route("/save-the-date", get(save_the_date))
+        .route("/style.css", get(style))
+        .route("/invites", post(create_invite))
+        .with_state(state);
 
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port))
         .await
