@@ -5,6 +5,7 @@
 <main id="error">
   <h1 class="big-fancy-text">{{ status_code }}</h1>
   {% match status_code %}
+  {% when 400 %}<p>Bad Request</p>
   {% when 404 %}<p>Not Found</p>
   {% when 500 %}<p>Something went wrong. Text me and I can fix it.</p>
   {% else %}

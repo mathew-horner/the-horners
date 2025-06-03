@@ -3,7 +3,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use askama::Template;
-use axum::extract::{Query, State};
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{FromRequestParts, Query, Request, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
@@ -127,6 +128,8 @@ enum Error {
     Render(#[from] askama::Error),
     #[error(transparent)]
     Database(#[from] sqlx::Error),
+    #[error(transparent)]
+    Query(#[from] QueryRejection),
 }
 
 impl Error {
@@ -135,6 +138,7 @@ impl Error {
             Self::Authorization => StatusCode::UNAUTHORIZED,
             Self::Configuration => StatusCode::NOT_IMPLEMENTED,
             Self::Database(sqlx::Error::RowNotFound) => StatusCode::NOT_FOUND,
+            Self::Query(_) => StatusCode::BAD_REQUEST,
             Self::Render(_) | Self::Database(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -214,8 +218,15 @@ struct InviteCodeQuery {
 
 async fn save_the_date(
     State(state): State<AppState>,
-    Query(query): Query<InviteCodeQuery>,
+    request: Request,
 ) -> Result<impl IntoResponse, HtmlError> {
+    let (mut parts, _) = request.into_parts();
+    let query = <Query<InviteCodeQuery> as FromRequestParts<AppState>>::from_request_parts(
+        &mut parts, &state,
+    )
+    .await
+    .map_err(Error::from)?;
+
     let party = state.db.party(&query.code).await?;
     let template = SaveTheDate { party };
     Ok(Html(template.render().map_err(Error::from)?))
