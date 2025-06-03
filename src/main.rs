@@ -10,7 +10,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use rand::Rng;
 use rand::distr::Alphanumeric;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::migrate::{MigrateDatabase, Migrator};
 use sqlx::{Sqlite, SqlitePool};
@@ -83,7 +83,7 @@ impl Database {
             .map_err(Error::Database)
     }
 
-    async fn create_invite(&self, invite: &Invite) -> Result<(), Error> {
+    async fn create_invite(&self, invite: &CreateInvite) -> Result<(), Error> {
         let code = generate_code();
         sqlx::query("INSERT INTO invites (code, party) VALUES ($1, $2)")
             .bind(code)
@@ -92,6 +92,14 @@ impl Database {
             .await?;
 
         Ok(())
+    }
+
+    async fn list_invites(&self) -> Result<Vec<Invite>, Error> {
+        let invites = sqlx::query_as("SELECT * FROM invites")
+            .fetch_all(&self.pool)
+            .await?;
+
+        Ok(invites)
     }
 }
 
@@ -211,18 +219,33 @@ async fn style() -> impl IntoResponse {
 }
 
 #[derive(Deserialize)]
+struct CreateInvite {
+    party: String,
+}
+
+#[derive(sqlx::FromRow, Serialize)]
 struct Invite {
+    code: String,
     party: String,
 }
 
 async fn create_invite(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Json(invite): Json<Invite>,
+    Json(invite): Json<CreateInvite>,
 ) -> Result<impl IntoResponse, JsonError> {
     authenticate(&state, &headers)?;
     state.db.create_invite(&invite).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn list_invites(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<Invite>>, JsonError> {
+    authenticate(&state, &headers)?;
+    let invites = state.db.list_invites().await?;
+    Ok(Json(invites))
 }
 
 async fn health() -> impl IntoResponse {
@@ -259,6 +282,7 @@ async fn main() {
         .route("/save-the-date", get(save_the_date))
         .route("/style.css", get(style))
         .route("/api/invites", post(create_invite))
+        .route("/api/invites", get(list_invites))
         .route("/api/health", get(health))
         .with_state(state);
 
