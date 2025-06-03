@@ -225,6 +225,14 @@ async fn create_invite(
     Ok(StatusCode::NO_CONTENT)
 }
 
+async fn health() -> impl IntoResponse {
+    (
+        StatusCode::OK,
+        [("Content-Type", "application/json")],
+        Json(json!({"message":"alive"})),
+    )
+}
+
 /// Ensure that the correct shared secret was provided in the request headers.
 fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<(), Error> {
     let Some(secret) = &state.secret else {
@@ -250,7 +258,8 @@ async fn main() {
     let app = Router::new()
         .route("/save-the-date", get(save_the_date))
         .route("/style.css", get(style))
-        .route("/invites", post(create_invite))
+        .route("/api/invites", post(create_invite))
+        .route("/api/health", get(health))
         .with_state(state);
 
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port))
