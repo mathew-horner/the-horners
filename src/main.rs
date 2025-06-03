@@ -46,7 +46,7 @@ struct Database {
 
 impl Database {
     async fn new() -> Self {
-        const DB_URL: &str = "sqlite://horners.db";
+        const DB_URL: &str = "sqlite:///var/lib/horners.db";
 
         if !Sqlite::database_exists(DB_URL).await.unwrap() {
             Sqlite::create_database(DB_URL)
