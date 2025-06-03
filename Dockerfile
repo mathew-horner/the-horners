@@ -12,6 +12,7 @@ COPY . .
 RUN cargo build --release --bin the-horners
 
 FROM debian:bookworm-slim AS runtime
+ENV RUST_LOG=info
 WORKDIR /app
 COPY . .
 COPY --from=builder /app/target/release/the-horners /usr/local/bin
