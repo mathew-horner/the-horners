@@ -242,7 +242,7 @@ async fn main() {
 
     let port: u16 = match env::var("PORT") {
         Ok(port) => port.parse().unwrap(),
-        Err(env::VarError::NotPresent) => 80,
+        Err(env::VarError::NotPresent) => 8080,
         Err(error) => panic!("{error}"),
     };
 
