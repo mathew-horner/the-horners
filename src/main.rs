@@ -193,6 +193,15 @@ impl IntoResponse for HtmlError {
 }
 
 #[derive(Template)]
+#[template(path = "home.html")]
+struct Home;
+
+async fn home() -> Result<impl IntoResponse, HtmlError> {
+    let html = Home.render().map_err(Error::from)?;
+    Ok(Html(html))
+}
+
+#[derive(Template)]
 #[template(path = "save-the-date.html")]
 struct SaveTheDate {
     party: String,
@@ -279,6 +288,7 @@ async fn main() {
 
     let state = AppState::new().await;
     let app = Router::new()
+        .route("/", get(home))
         .route("/save-the-date", get(save_the_date))
         .route("/style.css", get(style))
         .route("/api/invites", post(create_invite))
