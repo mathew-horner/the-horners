@@ -257,5 +257,6 @@ async fn main() {
         .await
         .unwrap();
 
+    log::info!("the-horners server listening on port: {port}");
     axum::serve(listener, app).await.unwrap();
 }
