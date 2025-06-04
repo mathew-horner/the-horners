@@ -5,7 +5,10 @@ use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use serde::Deserialize;
 
-use crate::{AppState, Error, debug};
+use crate::{AppState, Error};
+
+#[cfg(debug_assertions)]
+use crate::debug;
 
 pub fn mount(router: Router<AppState>) -> Router<AppState> {
     router

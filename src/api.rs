@@ -6,7 +6,10 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::{AppState, Error, database, debug};
+use crate::{AppState, Error, database};
+
+#[cfg(debug_assertions)]
+use crate::debug;
 
 pub fn mount(router: Router<AppState>) -> Router<AppState> {
     router
