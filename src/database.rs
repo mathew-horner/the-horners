@@ -1,0 +1,113 @@
+use rand::Rng;
+use rand::distr::Alphanumeric;
+use sqlx::migrate::{MigrateDatabase, Migrator};
+use sqlx::sqlite::SqliteConnectOptions;
+use sqlx::{Sqlite, SqlitePool};
+use std::path::Path;
+
+use crate::Error;
+
+#[derive(sqlx::FromRow)]
+pub struct Invite {
+    pub code: String,
+    pub party: String,
+}
+
+#[derive(Clone)]
+pub struct Database {
+    pub(crate) pool: SqlitePool,
+}
+
+impl Database {
+    pub async fn new() -> Self {
+        const DB_FILE: &str = "/var/lib/horners.db";
+
+        if !Sqlite::database_exists(DB_FILE).await.unwrap() {
+            Sqlite::create_database(DB_FILE)
+                .await
+                .expect("failed to create database");
+
+            log::info!("created database");
+        } else {
+            log::info!("database already exists");
+        }
+
+        let options = SqliteConnectOptions::new()
+            .filename(DB_FILE)
+            .foreign_keys(true);
+
+        let pool = SqlitePool::connect_with(options)
+            .await
+            .expect("failed to connect to database");
+
+        Migrator::new(Path::new("./migrations"))
+            .await
+            .unwrap()
+            .run(&pool)
+            .await
+            .expect("failed to run migrations");
+
+        Self { pool }
+    }
+
+    /// Gets the "party" (which is essentially the display name) for an invite.
+    pub async fn party(&self, code: &str) -> Result<String, Error> {
+        sqlx::query_scalar("SELECT party FROM invites WHERE UPPER(code) = $1")
+            .bind(code.to_uppercase())
+            .fetch_one(&self.pool)
+            .await
+            .map_err(Error::Database)
+    }
+
+    pub async fn create_invite(&self, party: &str) -> Result<(), Error> {
+        let code = generate_code();
+        sqlx::query("INSERT INTO invites (code, party) VALUES ($1, $2)")
+            .bind(code)
+            .bind(party)
+            .execute(&self.pool)
+            .await?;
+
+        Ok(())
+    }
+
+    pub async fn list_invites(&self) -> Result<Vec<Invite>, Error> {
+        let invites = sqlx::query_as("SELECT * FROM invites")
+            .fetch_all(&self.pool)
+            .await?;
+
+        Ok(invites)
+    }
+
+    pub async fn invite(&self, code: &str) -> Result<Option<Invite>, Error> {
+        let invite = sqlx::query_as("SELECT * FROM invites WHERE code = $1")
+            .bind(code)
+            .fetch_optional(&self.pool)
+            .await?;
+
+        Ok(invite)
+    }
+
+    pub async fn register_email(&self, code: &str, email: &str) -> Result<(), Error> {
+        sqlx::query("INSERT INTO emails (code, email) VALUES ($1, $2) ON CONFLICT DO NOTHING")
+            .bind(code)
+            .bind(email)
+            .execute(&self.pool)
+            .await?;
+
+        Ok(())
+    }
+}
+
+/// Generate a randomized 4-character alphanumeric code for invites.
+///
+/// This scheme provides enough randomization to make collisions and
+/// brute-forcing of codes acceptably difficult, while still keeping
+/// the codes short enough to be user friendly.
+fn generate_code() -> String {
+    rand::rng()
+        .sample_iter(Alphanumeric)
+        .take(4)
+        .map(char::from)
+        .collect::<String>()
+        .to_uppercase()
+}
