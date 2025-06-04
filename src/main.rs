@@ -77,6 +77,12 @@ async fn style() -> impl IntoResponse {
     (StatusCode::OK, [("Content-Type", "text/css")], css)
 }
 
+/// Handler that provides the favicon for the site.
+async fn favicon() -> impl IntoResponse {
+    let data = include_bytes!("../assets/favicon.ico");
+    (StatusCode::OK, [("Content-Type", "image/x-icon")], data)
+}
+
 #[tokio::main]
 async fn main() {
     env_logger::init();
@@ -87,7 +93,10 @@ async fn main() {
         Err(error) => panic!("{error}"),
     };
 
-    let mut router = Router::new().route("/style.css", get(style));
+    let mut router = Router::new()
+        .route("/style.css", get(style))
+        .route("/favicon.ico", get(favicon));
+
     router = api::mount(router);
     router = html::mount(router);
 
