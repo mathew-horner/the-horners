@@ -6,14 +6,15 @@ use askama::Template;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{FromRequestParts, Query, Request, State};
 use axum::http::{HeaderMap, StatusCode};
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::{Form, Json, Router};
 use rand::Rng;
 use rand::distr::Alphanumeric;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::migrate::{MigrateDatabase, Migrator};
+use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{Sqlite, SqlitePool};
 
 /// Global Axum state that is passed to route handlers.
@@ -47,10 +48,10 @@ struct Database {
 
 impl Database {
     async fn new() -> Self {
-        const DB_URL: &str = "sqlite:///var/lib/horners.db";
+        const DB_FILE: &str = "/var/lib/horners.db";
 
-        if !Sqlite::database_exists(DB_URL).await.unwrap() {
-            Sqlite::create_database(DB_URL)
+        if !Sqlite::database_exists(DB_FILE).await.unwrap() {
+            Sqlite::create_database(DB_FILE)
                 .await
                 .expect("failed to create database");
 
@@ -59,7 +60,11 @@ impl Database {
             log::info!("database already exists");
         }
 
-        let pool = SqlitePool::connect(DB_URL)
+        let options = SqliteConnectOptions::new()
+            .filename(DB_FILE)
+            .foreign_keys(true);
+
+        let pool = SqlitePool::connect_with(options)
             .await
             .expect("failed to connect to database");
 
@@ -101,6 +106,25 @@ impl Database {
             .await?;
 
         Ok(invites)
+    }
+
+    async fn invite(&self, code: &str) -> Result<Option<Invite>, Error> {
+        let invite = sqlx::query_as("SELECT * FROM invites WHERE code = $1")
+            .bind(code)
+            .fetch_optional(&self.pool)
+            .await?;
+
+        Ok(invite)
+    }
+
+    async fn register_email(&self, code: &str, email: &str) -> Result<(), Error> {
+        sqlx::query("INSERT INTO emails (code, email) VALUES ($1, $2) ON CONFLICT DO NOTHING")
+            .bind(code)
+            .bind(email)
+            .execute(&self.pool)
+            .await?;
+
+        Ok(())
     }
 }
 
@@ -209,6 +233,7 @@ async fn home() -> Result<impl IntoResponse, HtmlError> {
 #[template(path = "save-the-date.html")]
 struct SaveTheDate {
     party: String,
+    code: String,
 }
 
 #[derive(Deserialize)]
@@ -227,14 +252,30 @@ async fn save_the_date(
     .await
     .map_err(Error::from)?;
 
+    #[cfg(not(debug_assertions))]
     let party = state.db.party(&query.code).await?;
-    let template = SaveTheDate { party };
+
+    #[cfg(debug_assertions)]
+    let party = match query.code.as_str() {
+        debug::CODE => debug::NAME.to_owned(),
+        code => state.db.party(code).await?,
+    };
+
+    let template = SaveTheDate {
+        party,
+        code: query.code.clone(),
+    };
     Ok(Html(template.render().map_err(Error::from)?))
 }
 
 /// Handler that provides the static CSS file for the site.
 async fn style() -> impl IntoResponse {
+    #[cfg(not(debug_assertions))]
     let css = include_str!("../assets/style.css");
+
+    #[cfg(debug_assertions)]
+    let css = std::fs::read_to_string("assets/style.css").unwrap();
+
     (StatusCode::OK, [("Content-Type", "text/css")], css)
 }
 
@@ -276,6 +317,38 @@ async fn health() -> impl IntoResponse {
     )
 }
 
+#[derive(Debug, Deserialize)]
+struct RegisterEmail {
+    email: String,
+    code: String,
+}
+
+/// Endpoint that registers emails for the form on the Save the Date page.
+async fn register_email(
+    State(state): State<AppState>,
+    Form(RegisterEmail { email, code }): Form<RegisterEmail>,
+) -> Result<impl IntoResponse, JsonError> {
+    #[cfg(not(debug_assertions))]
+    let valid_code = state.db.invite(&code).await?.is_some();
+
+    #[cfg(debug_assertions)]
+    let valid_code = match code.as_str() {
+        debug::CODE => {
+            state.db.debug_invite().await;
+            true
+        }
+        code => state.db.invite(&code).await?.is_some(),
+    };
+
+    if !valid_code {
+        log::warn!("call to register email provided invalid code: {code}");
+        return Err(Error::Authorization.into());
+    }
+
+    state.db.register_email(&code, &email).await?;
+    Ok(Redirect::to(&format!("/save-the-date?code={code}")))
+}
+
 /// Ensure that the correct shared secret was provided in the request headers.
 fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<(), Error> {
     let Some(secret) = &state.secret else {
@@ -284,6 +357,28 @@ fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<(), Error> {
     match headers.get("Authorization").map(|header| header.to_str()) {
         Some(Ok(authorization)) if authorization == format!("Bearer {secret}") => Ok(()),
         _ => Err(Error::Authorization),
+    }
+}
+
+#[cfg(debug_assertions)]
+mod debug {
+    use super::*;
+
+    /// Code used in debug scenarios to avoid data setup.
+    pub const CODE: &str = "0000";
+
+    /// Name used in debug scenarios to avoid data setup.
+    pub const NAME: &str = "Joe Smith";
+
+    impl Database {
+        pub async fn debug_invite(&self) {
+            sqlx::query("INSERT INTO invites (code, party) VALUES ($1, $2) ON CONFLICT DO NOTHING")
+                .bind(CODE)
+                .bind(NAME)
+                .execute(&self.pool)
+                .await
+                .unwrap();
+        }
     }
 }
 
@@ -305,6 +400,7 @@ async fn main() {
         .route("/api/invites", post(create_invite))
         .route("/api/invites", get(list_invites))
         .route("/api/health", get(health))
+        .route("/api/register-email", post(register_email))
         .with_state(state);
 
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port))

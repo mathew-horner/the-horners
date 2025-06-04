@@ -37,6 +37,24 @@ body {
     box-sizing: border-box;
 }
 
+button, input[type = "submit"] {
+    background-color: var(--dark-blue);
+    color: var(--pink);
+    border: solid 1px var(--pink);
+    border-radius: 2px;
+    font-size: var(--text-small);
+    padding: 0 1.5rem;
+    cursor: pointer;
+}
+
+input[type = "email"] {
+    width: 400px;
+    outline: none;
+    border: none;
+    font-size: var(--font-small);
+    padding: 0.25rem;
+}
+
 .center {
     min-height: 100vh;
     display: flex;
@@ -53,6 +71,9 @@ body {
 }
 
 #save-the-date {
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
     max-width: 700px;
     margin: 1rem;
     text-align: center;
@@ -67,19 +88,15 @@ body {
     }
 }
 
-#save-the-date * {
-    margin: 0.5rem 0;
-}
-
 #save-the-date > h1 {
-    margin: 2rem 0;
+    margin-top: 2rem;
 }
 
 #bridget-mathew {
     font-family: var(--cursive);
     font-size: var(--text-large);
-    margin-bottom: 2rem;
     color: white;
+    margin-top: 1rem;
 }
 
 #bridget-mathew * {
@@ -90,17 +107,10 @@ body {
 #date {
     font-size: var(--text-medium);
     font-weight: 500;
-    margin-bottom: 0;
 }
 
 #location {
     font-size: var(--text-small);
-    margin-top: 0;
-    margin-bottom: 2rem;
-}
-
-#sentiment {
-    margin-bottom: 2rem;
 }
 
 #details {
@@ -108,16 +118,30 @@ body {
     font-size: 0.875rem;
 }
 
+#please-join {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    font-size: var(--text-small);
+}
+
+#please-join > label {
+    font-weight: bold;
+}
+
+#please-join > div {
+    display: flex;
+    align-items: stretch;
+    gap: 0.5rem;
+}
+
 #invite-to-follow {
     font-family: var(--cursive);
     font-size: var(--text-medium);
-    margin-top: 2rem;
 }
 
 #error {
     text-align: center;
 }
 
-#error > h1 {
-    margin: 0;
-}
