@@ -48,11 +48,23 @@ button, input[type = "submit"] {
 }
 
 input[type = "email"] {
-    width: 400px;
+    max-width: 180px;
     outline: none;
     border: none;
     font-size: var(--font-small);
     padding: 0.25rem;
+}
+
+@media (width >= 375px) {
+    input[type = "email"] {
+        width: 250px;
+    }
+}
+
+@media (width >= 768px) {
+    input[type = "email"] {
+        width: 400px;
+    }
 }
 
 .center {
