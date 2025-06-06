@@ -16,7 +16,8 @@ pub fn mount(router: Router<AppState>) -> Router<AppState> {
         .route("/api/health", get(health))
         .route("/api/invites", post(create_invite))
         .route("/api/invites", get(list_invites))
-        .route("/api/register-email", post(register_email))
+        .route("/api/emails", post(register_email))
+        .route("/api/emails", get(list_emails))
 }
 
 /// Returns the error in JSON format; used in API endpoints.
@@ -120,6 +121,15 @@ async fn register_email(
 
     state.db.register_email(&code, &email).await?;
     Ok(Redirect::to(&format!("/save-the-date?code={code}")))
+}
+
+async fn list_emails(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<impl IntoResponse, JsonError> {
+    authenticate(&state, &headers)?;
+    let emails = state.db.list_emails().await?;
+    Ok(Json(emails))
 }
 
 /// Ensure that the correct shared secret was provided in the request headers.

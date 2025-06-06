@@ -96,6 +96,13 @@ impl Database {
 
         Ok(())
     }
+
+    pub async fn list_emails(&self) -> Result<Vec<String>, Error> {
+        sqlx::query_scalar("SELECT email FROM emails")
+            .fetch_all(&self.pool)
+            .await
+            .map_err(Error::Database)
+    }
 }
 
 /// Generate a randomized 4-character alphanumeric code for invites.
