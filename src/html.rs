@@ -29,6 +29,7 @@ impl From<Error> for HtmlError {
 #[template(path = "error.html")]
 struct ErrorPage {
     status_code: u16,
+    message: &'static str,
 }
 
 impl IntoResponse for HtmlError {
@@ -37,6 +38,7 @@ impl IntoResponse for HtmlError {
         let status = inner.get_status();
         let template = ErrorPage {
             status_code: status.as_u16(),
+            message: status.canonical_reason().unwrap_or("<unknown status code>"),
         };
         let Ok(template) = template.render() else {
             return status.into_response();
