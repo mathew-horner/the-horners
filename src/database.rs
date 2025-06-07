@@ -13,6 +13,13 @@ pub struct Invite {
     pub party: String,
 }
 
+#[derive(sqlx::FromRow)]
+pub struct Guest {
+    pub code: String,
+    pub full_name: String,
+    pub attending: Option<i32>,
+}
+
 #[derive(Clone)]
 pub struct Database {
     pub(crate) pool: SqlitePool,
@@ -85,6 +92,24 @@ impl Database {
             .await?;
 
         Ok(invite)
+    }
+
+    pub async fn create_guest(&self, code: &str, full_name: &str) -> Result<(), Error> {
+        sqlx::query("INSERT INTO guests (code, full_name) VALUES ($1, $2)")
+            .bind(code)
+            .bind(full_name)
+            .execute(&self.pool)
+            .await?;
+
+        Ok(())
+    }
+
+    pub async fn list_guests(&self) -> Result<Vec<Guest>, Error> {
+        let guests = sqlx::query_as("SELECT code, full_name, attending FROM guests")
+            .fetch_all(&self.pool)
+            .await?;
+
+        Ok(guests)
     }
 
     pub async fn register_email(&self, code: &str, email: &str) -> Result<(), Error> {

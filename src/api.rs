@@ -16,7 +16,9 @@ pub fn router(state: &AppState) -> Router<AppState> {
     let admin_routes = Router::new()
         .route("/api/invites", post(create_invite))
         .route("/api/invites", get(list_invites))
-        .route("/api/emails", get(list_emails));
+        .route("/api/emails", get(list_emails))
+        .route("/api/guests", get(list_guests))
+        .route("/api/guests", post(create_guest));
 
     let user_routes = Router::new().route("/api/emails", post(register_email));
 
@@ -67,6 +69,25 @@ impl IntoResponse for JsonError {
     }
 }
 
+async fn valid_code(state: &AppState, code: &str) -> Result<bool, Error> {
+    #[cfg(not(debug_assertions))]
+    let valid = state.db.invite(&code).await?.is_some();
+
+    #[cfg(debug_assertions)]
+    let valid = match code {
+        debug::CODE => {
+            state.db.debug_invite().await;
+            true
+        }
+        code => state.db.invite(&code).await?.is_some(),
+    };
+
+    Ok(valid)
+}
+
+// ----------
+// Route DTOs
+
 #[derive(Deserialize)]
 struct CreateInvite {
     party: String,
@@ -87,6 +108,38 @@ impl From<database::Invite> for Invite {
     }
 }
 
+#[derive(Deserialize)]
+struct CreateGuest {
+    code: String,
+    full_name: String,
+}
+
+#[derive(Serialize)]
+struct Guest {
+    code: String,
+    full_name: String,
+    attending: Option<bool>,
+}
+
+impl From<database::Guest> for Guest {
+    fn from(guest: database::Guest) -> Self {
+        Self {
+            code: guest.code,
+            full_name: guest.full_name,
+            attending: guest.attending.map(|attending| attending == 1),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct RegisterEmail {
+    code: String,
+    email: String,
+}
+
+// --------------
+// Route Handlers
+
 async fn create_invite(
     State(state): State<AppState>,
     Json(invite): Json<CreateInvite>,
@@ -101,34 +154,33 @@ async fn list_invites(State(state): State<AppState>) -> Result<Json<Vec<Invite>>
     Ok(Json(invites))
 }
 
-#[derive(Debug, Deserialize)]
-struct RegisterEmail {
-    email: String,
-    code: String,
+async fn create_guest(
+    State(state): State<AppState>,
+    Json(CreateGuest { code, full_name }): Json<CreateGuest>,
+) -> Result<impl IntoResponse, JsonError> {
+    if !valid_code(&state, &code).await? {
+        log::warn!("call to create guest provided invalid code: {code}");
+        return Err(Error::NotFound.into());
+    }
+    state.db.create_guest(&code, &full_name).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
-/// Endpoint that registers emails for the form on the Save the Date page.
+async fn list_guests(State(state): State<AppState>) -> Result<Json<Vec<Guest>>, JsonError> {
+    let guests = state.db.list_guests().await?;
+    let guests = guests.into_iter().map(Guest::from).collect();
+    Ok(Json(guests))
+}
+
+/// Registers emails for the form on the Save the Date page.
 async fn register_email(
     State(state): State<AppState>,
-    Form(RegisterEmail { email, code }): Form<RegisterEmail>,
+    Form(RegisterEmail { code, email }): Form<RegisterEmail>,
 ) -> Result<impl IntoResponse, JsonError> {
-    #[cfg(not(debug_assertions))]
-    let valid_code = state.db.invite(&code).await?.is_some();
-
-    #[cfg(debug_assertions)]
-    let valid_code = match code.as_str() {
-        debug::CODE => {
-            state.db.debug_invite().await;
-            true
-        }
-        code => state.db.invite(&code).await?.is_some(),
-    };
-
-    if !valid_code {
+    if !valid_code(&state, &code).await? {
         log::warn!("call to register email provided invalid code: {code}");
         return Err(Error::Authorization.into());
     }
-
     state.db.register_email(&code, &email).await?;
     Ok(Redirect::to(&format!("/save-the-date?code={code}")))
 }

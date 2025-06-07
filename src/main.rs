@@ -44,6 +44,8 @@ impl AppState {
 enum Error {
     #[error("unauthorized")]
     Authorization,
+    #[error("not found")]
+    NotFound,
     #[error(transparent)]
     Render(#[from] askama::Error),
     #[error(transparent)]
@@ -56,6 +58,7 @@ impl Error {
     fn status(&self) -> StatusCode {
         match self {
             Self::Authorization => StatusCode::UNAUTHORIZED,
+            Self::NotFound => StatusCode::NOT_FOUND,
             Self::Database(sqlx::Error::RowNotFound) => StatusCode::NOT_FOUND,
             Self::Query(_) => StatusCode::BAD_REQUEST,
             Self::Render(_) | Self::Database(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -82,7 +85,8 @@ async fn favicon() -> impl IntoResponse {
 
 #[tokio::main]
 async fn main() {
-    env_logger::init();
+    let filter = env_logger::Env::default().default_filter_or("info");
+    env_logger::Builder::from_env(filter).init();
 
     let port: u16 = match env::var("PORT") {
         Ok(port) => port.parse().unwrap(),
