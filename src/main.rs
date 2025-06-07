@@ -44,8 +44,6 @@ impl AppState {
 enum Error {
     #[error("unauthorized")]
     Authorization,
-    #[error("not configured")]
-    Configuration,
     #[error(transparent)]
     Render(#[from] askama::Error),
     #[error(transparent)]
@@ -58,7 +56,6 @@ impl Error {
     fn status(&self) -> StatusCode {
         match self {
             Self::Authorization => StatusCode::UNAUTHORIZED,
-            Self::Configuration => StatusCode::NOT_IMPLEMENTED,
             Self::Database(sqlx::Error::RowNotFound) => StatusCode::NOT_FOUND,
             Self::Query(_) => StatusCode::BAD_REQUEST,
             Self::Render(_) | Self::Database(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -97,10 +94,10 @@ async fn main() {
         .route("/style.css", get(style))
         .route("/favicon.ico", get(favicon));
 
-    router = api::mount(router);
-    router = html::mount(router);
-
     let state = AppState::new().await;
+    router = router.merge(api::router(&state));
+    router = router.merge(html::router());
+
     let app = router.with_state(state);
 
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port))

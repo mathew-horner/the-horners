@@ -1,23 +1,47 @@
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Form, extract::State};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use tower_http::validate_request::ValidateRequestHeaderLayer;
 
 use crate::{AppState, Error, database};
 
 #[cfg(debug_assertions)]
 use crate::debug;
 
-pub fn mount(router: Router<AppState>) -> Router<AppState> {
-    router
-        .route("/api/health", get(health))
+pub fn router(state: &AppState) -> Router<AppState> {
+    let admin_routes = Router::new()
         .route("/api/invites", post(create_invite))
         .route("/api/invites", get(list_invites))
-        .route("/api/emails", post(register_email))
-        .route("/api/emails", get(list_emails))
+        .route("/api/emails", get(list_emails));
+
+    let user_routes = Router::new().route("/api/emails", post(register_email));
+
+    match &state.secret {
+        Some(secret) => {
+            log::info!("SECRET provided: admin API mounted, auth middleware applied");
+            admin_routes
+                .merge(user_routes)
+                .layer(ValidateRequestHeaderLayer::bearer(secret))
+        }
+
+        // In release mode, do not mount admin routes. This is likely a misconfiguration!
+        #[cfg(not(debug_assertions))]
+        None => {
+            log::error!("no SECRET in release mode: admin API not mounted");
+            user_routes
+        }
+
+        // In debug mode, we mount the admin routes for ease of testing.
+        #[cfg(debug_assertions)]
+        None => {
+            log::info!("no SECRET in debug mode: admin API mounted without auth middleware");
+            admin_routes.merge(user_routes)
+        }
+    }
 }
 
 /// Returns the error in JSON format; used in API endpoints.
@@ -43,14 +67,6 @@ impl IntoResponse for JsonError {
     }
 }
 
-async fn health() -> impl IntoResponse {
-    (
-        StatusCode::OK,
-        [("Content-Type", "application/json")],
-        Json(json!({"message":"alive"})),
-    )
-}
-
 #[derive(Deserialize)]
 struct CreateInvite {
     party: String,
@@ -73,19 +89,13 @@ impl From<database::Invite> for Invite {
 
 async fn create_invite(
     State(state): State<AppState>,
-    headers: HeaderMap,
     Json(invite): Json<CreateInvite>,
 ) -> Result<impl IntoResponse, JsonError> {
-    authenticate(&state, &headers)?;
     state.db.create_invite(&invite.party).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn list_invites(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Result<Json<Vec<Invite>>, JsonError> {
-    authenticate(&state, &headers)?;
+async fn list_invites(State(state): State<AppState>) -> Result<Json<Vec<Invite>>, JsonError> {
     let invites = state.db.list_invites().await?;
     let invites = invites.into_iter().map(Invite::from).collect();
     Ok(Json(invites))
@@ -123,22 +133,7 @@ async fn register_email(
     Ok(Redirect::to(&format!("/save-the-date?code={code}")))
 }
 
-async fn list_emails(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Result<impl IntoResponse, JsonError> {
-    authenticate(&state, &headers)?;
+async fn list_emails(State(state): State<AppState>) -> Result<impl IntoResponse, JsonError> {
     let emails = state.db.list_emails().await?;
     Ok(Json(emails))
-}
-
-/// Ensure that the correct shared secret was provided in the request headers.
-fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<(), Error> {
-    let Some(secret) = &state.secret else {
-        return Err(Error::Configuration);
-    };
-    match headers.get("Authorization").map(|header| header.to_str()) {
-        Some(Ok(authorization)) if authorization == format!("Bearer {secret}") => Ok(()),
-        _ => Err(Error::Authorization),
-    }
 }

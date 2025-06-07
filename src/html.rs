@@ -10,8 +10,8 @@ use crate::{AppState, Error};
 #[cfg(debug_assertions)]
 use crate::debug;
 
-pub fn mount(router: Router<AppState>) -> Router<AppState> {
-    router
+pub fn router() -> Router<AppState> {
+    Router::new()
         .route("/", get(home))
         .route("/save-the-date", get(save_the_date))
 }
