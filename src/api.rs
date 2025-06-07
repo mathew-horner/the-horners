@@ -60,7 +60,7 @@ impl IntoResponse for JsonError {
         let inner = self.0;
         let message = inner.to_string();
         log::warn!("{message}");
-        let status = inner.status();
+        let status = inner.get_status();
         (
             status,
             Json(json!({"status_code": status.as_u16(), "message": message})),
@@ -160,7 +160,7 @@ async fn create_guest(
 ) -> Result<impl IntoResponse, JsonError> {
     if !valid_code(&state, &code).await? {
         log::warn!("call to create guest provided invalid code: {code}");
-        return Err(Error::NotFound.into());
+        return Err(Error::status(StatusCode::NOT_FOUND).into());
     }
     state.db.create_guest(&code, &full_name).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -179,7 +179,7 @@ async fn register_email(
 ) -> Result<impl IntoResponse, JsonError> {
     if !valid_code(&state, &code).await? {
         log::warn!("call to register email provided invalid code: {code}");
-        return Err(Error::Authorization.into());
+        return Err(Error::status(StatusCode::UNAUTHORIZED).into());
     }
     state.db.register_email(&code, &email).await?;
     Ok(Redirect::to(&format!("/save-the-date?code={code}")))

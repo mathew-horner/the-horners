@@ -34,7 +34,7 @@ struct ErrorPage {
 impl IntoResponse for HtmlError {
     fn into_response(self) -> Response {
         let inner = self.0;
-        let status = inner.status();
+        let status = inner.get_status();
         let template = ErrorPage {
             status_code: status.as_u16(),
         };

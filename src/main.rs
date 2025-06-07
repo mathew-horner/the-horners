@@ -1,5 +1,6 @@
-use std::env;
+use std::borrow::Cow;
 use std::sync::Arc;
+use std::{env, fmt};
 
 use axum::Router;
 use axum::extract::rejection::QueryRejection;
@@ -42,10 +43,8 @@ impl AppState {
 
 #[derive(thiserror::Error, Debug)]
 enum Error {
-    #[error("unauthorized")]
-    Authorization,
-    #[error("not found")]
-    NotFound,
+    #[error("{0}")]
+    Custom(Custom),
     #[error(transparent)]
     Render(#[from] askama::Error),
     #[error(transparent)]
@@ -55,13 +54,44 @@ enum Error {
 }
 
 impl Error {
-    fn status(&self) -> StatusCode {
+    /// Create an error with the given status code and its default message.
+    fn status(status: StatusCode) -> Self {
+        Self::Custom(Custom {
+            status,
+            message: None,
+        })
+    }
+
+    #[expect(unused)]
+    /// Create an error with the given status code and message.
+    fn custom(status: StatusCode, message: impl Into<Cow<'static, str>>) -> Self {
+        Self::Custom(Custom {
+            status,
+            message: Some(message.into()),
+        })
+    }
+
+    fn get_status(&self) -> StatusCode {
         match self {
-            Self::Authorization => StatusCode::UNAUTHORIZED,
-            Self::NotFound => StatusCode::NOT_FOUND,
+            Self::Custom(error) => error.status,
             Self::Database(sqlx::Error::RowNotFound) => StatusCode::NOT_FOUND,
             Self::Query(_) => StatusCode::BAD_REQUEST,
             Self::Render(_) | Self::Database(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+}
+
+#[derive(Debug)]
+struct Custom {
+    status: StatusCode,
+    message: Option<Cow<'static, str>>,
+}
+
+impl fmt::Display for Custom {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.message {
+            Some(message) => write!(f, "{message}"),
+            None => write!(f, "{}", self.status),
         }
     }
 }
