@@ -26,8 +26,8 @@ pub fn router(state: &AppState) -> Router<AppState> {
         Some(secret) => {
             log::info!("SECRET provided: admin API mounted, auth middleware applied");
             admin_routes
-                .merge(user_routes)
                 .layer(ValidateRequestHeaderLayer::bearer(secret))
+                .merge(user_routes)
         }
 
         // In release mode, do not mount admin routes. This is likely a misconfiguration!
