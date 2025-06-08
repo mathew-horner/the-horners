@@ -30,22 +30,14 @@ impl Database {
         const DB_FILE: &str = "/var/lib/horners.db";
 
         if !Sqlite::database_exists(DB_FILE).await.unwrap() {
-            Sqlite::create_database(DB_FILE)
-                .await
-                .expect("failed to create database");
-
+            Sqlite::create_database(DB_FILE).await.expect("failed to create database");
             log::info!("created database");
         } else {
             log::info!("database already exists");
         }
 
-        let options = SqliteConnectOptions::new()
-            .filename(DB_FILE)
-            .foreign_keys(true);
-
-        let pool = SqlitePool::connect_with(options)
-            .await
-            .expect("failed to connect to database");
+        let options = SqliteConnectOptions::new().filename(DB_FILE).foreign_keys(true);
+        let pool = SqlitePool::connect_with(options).await.expect("failed to connect to database");
 
         Migrator::new(Path::new("./migrations"))
             .await
@@ -78,9 +70,7 @@ impl Database {
     }
 
     pub async fn list_invites(&self) -> Result<Vec<Invite>, Error> {
-        let invites = sqlx::query_as("SELECT * FROM invites")
-            .fetch_all(&self.pool)
-            .await?;
+        let invites = sqlx::query_as("SELECT * FROM invites").fetch_all(&self.pool).await?;
 
         Ok(invites)
     }
@@ -145,10 +135,6 @@ impl Database {
 /// brute-forcing of codes acceptably difficult, while still keeping
 /// the codes short enough to be user friendly.
 pub(crate) fn generate_code() -> String {
-    rand::rng()
-        .sample_iter(Alphanumeric)
-        .take(4)
-        .map(char::from)
-        .collect::<String>()
-        .to_uppercase()
+    let chars = rand::rng().sample_iter(Alphanumeric).take(4).map(char::from);
+    chars.collect::<String>().to_uppercase()
 }

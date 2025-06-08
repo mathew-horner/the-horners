@@ -33,10 +33,7 @@ impl AppState {
             Err(std::env::VarError::NotPresent) => None,
             Err(error) => panic!("failed to read SECRET: {error}"),
         };
-        Self {
-            db: Database::new().await,
-            secret,
-        }
+        Self { db: Database::new().await, secret }
     }
 }
 
@@ -55,19 +52,13 @@ enum Error {
 impl Error {
     /// Create an error with the given status code and its default message.
     fn status(status: StatusCode) -> Self {
-        Self::Custom(Custom {
-            status,
-            message: None,
-        })
+        Self::Custom(Custom { status, message: None })
     }
 
     #[expect(unused)]
     /// Create an error with the given status code and message.
     fn custom(status: StatusCode, message: impl Into<Cow<'static, str>>) -> Self {
-        Self::Custom(Custom {
-            status,
-            message: Some(message.into()),
-        })
+        Self::Custom(Custom { status, message: Some(message.into()) })
     }
 
     fn get_status(&self) -> StatusCode {
@@ -115,9 +106,7 @@ async fn main() {
     };
 
     let (app, _) = init().await;
-    let listener = tokio::net::TcpListener::bind(("0.0.0.0", port))
-        .await
-        .unwrap();
+    let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await.unwrap();
 
     log::info!("the-horners server listening on port: {port}");
     axum::serve(listener, app).await.unwrap();

@@ -8,9 +8,7 @@ use serde::Deserialize;
 use crate::{AppState, Error};
 
 pub fn router() -> Router<AppState> {
-    Router::new()
-        .route("/", get(home))
-        .route("/save-the-date", get(save_the_date))
+    Router::new().route("/", get(home)).route("/save-the-date", get(save_the_date))
 }
 
 /// Returns the error in HTML format; used in HTML page router handlers.
@@ -83,10 +81,6 @@ async fn save_the_date(
     let party = state.db.party(&query.code).await?;
     let email_provided = state.db.email_provided(&query.code).await?;
 
-    let template = SaveTheDate {
-        party,
-        code: query.code.clone(),
-        email_provided,
-    };
+    let template = SaveTheDate { party, code: query.code.clone(), email_provided };
     Ok(Html(template.render().map_err(Error::from)?))
 }

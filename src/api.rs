@@ -25,9 +25,7 @@ pub fn router(state: &AppState) -> Router<AppState> {
     match &state.secret {
         Some(secret) => {
             log::info!("SECRET provided: admin API mounted, auth middleware applied");
-            admin_routes
-                .layer(ValidateRequestHeaderLayer::bearer(secret))
-                .merge(user_routes)
+            admin_routes.layer(ValidateRequestHeaderLayer::bearer(secret)).merge(user_routes)
         }
 
         // In release mode, do not mount admin routes. This is likely a misconfiguration!
@@ -61,11 +59,7 @@ impl IntoResponse for JsonError {
         let message = inner.to_string();
         log::warn!("{message}");
         let status = inner.get_status();
-        (
-            status,
-            Json(json!({"status_code": status.as_u16(), "message": message})),
-        )
-            .into_response()
+        (status, Json(json!({"status_code": status.as_u16(), "message": message}))).into_response()
     }
 }
 
@@ -101,10 +95,7 @@ struct Invite {
 
 impl From<database::Invite> for Invite {
     fn from(invite: database::Invite) -> Self {
-        Self {
-            code: invite.code,
-            party: invite.party,
-        }
+        Self { code: invite.code, party: invite.party }
     }
 }
 
@@ -254,27 +245,15 @@ mod test {
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 
         // Request with incorrect secret
-        let request = finish(
-            Request::builder()
-                .method(method)
-                .uri(uri)
-                .bearer_token("bad-secret"),
-        );
+        let request = finish(Request::builder().method(method).uri(uri).bearer_token("bad-secret"));
         let response = app.call(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 
         // Authenticated request
-        let request = Request::builder()
-            .method(method)
-            .uri(uri)
-            .bearer_token(SECRET);
+        let request = Request::builder().method(method).uri(uri).bearer_token(SECRET);
         let request = finish(request);
         let response = app.call(request).await.unwrap();
-        assert!(
-            response.status().is_success(),
-            "expected 200 series, got {}",
-            response.status()
-        );
+        assert!(response.status().is_success(), "expected 200 series, got {}", response.status());
     }
 
     mod create_invite {
@@ -283,9 +262,7 @@ mod test {
         #[tokio::test]
         #[serial]
         async fn requires_secret() {
-            let invite = CreateInvite {
-                party: "Jack and Jill".to_owned(),
-            };
+            let invite = CreateInvite { party: "Jack and Jill".to_owned() };
             test_auth("POST", "/api/invites", |builder| builder.json(&invite)).await;
         }
     }
@@ -306,10 +283,8 @@ mod test {
         #[tokio::test]
         #[serial]
         async fn requires_secret() {
-            let guest = CreateGuest {
-                code: debug::CODE.to_owned(),
-                full_name: "Jack Smith".to_owned(),
-            };
+            let guest =
+                CreateGuest { code: debug::CODE.to_owned(), full_name: "Jack Smith".to_owned() };
             test_auth("POST", "/api/guests", |builder| builder.json(&guest)).await;
         }
 
@@ -319,10 +294,8 @@ mod test {
             let mut app = setup().await;
 
             // Request with invalid code
-            let guest = CreateGuest {
-                code: INVALID_CODE.to_owned(),
-                full_name: "Jane Doe".to_owned(),
-            };
+            let guest =
+                CreateGuest { code: INVALID_CODE.to_owned(), full_name: "Jane Doe".to_owned() };
             let request = Request::builder()
                 .method("POST")
                 .uri("/api/guests")
@@ -332,10 +305,8 @@ mod test {
             assert_eq!(response.status(), StatusCode::NOT_FOUND);
 
             // Request with valid code
-            let guest = CreateGuest {
-                code: debug::CODE.to_owned(),
-                full_name: "Jane Doe".to_owned(),
-            };
+            let guest =
+                CreateGuest { code: debug::CODE.to_owned(), full_name: "Jane Doe".to_owned() };
             let request = Request::builder()
                 .method("POST")
                 .uri("/api/guests")
