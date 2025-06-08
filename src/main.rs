@@ -109,8 +109,8 @@ async fn main() {
     let mut router = Router::new().fallback_service(ServeDir::new("assets"));
 
     let state = AppState::new().await;
-    router = router.merge(api::router(&state));
     router = router.merge(html::router());
+    router = router.nest("/api", api::router(&state));
 
     let app = router.with_state(state);
 

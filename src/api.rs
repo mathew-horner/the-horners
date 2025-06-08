@@ -14,13 +14,13 @@ use crate::debug;
 
 pub fn router(state: &AppState) -> Router<AppState> {
     let admin_routes = Router::new()
-        .route("/api/invites", post(create_invite))
-        .route("/api/invites", get(list_invites))
-        .route("/api/emails", get(list_emails))
-        .route("/api/guests", get(list_guests))
-        .route("/api/guests", post(create_guest));
+        .route("/invites", post(create_invite))
+        .route("/invites", get(list_invites))
+        .route("/emails", get(list_emails))
+        .route("/guests", get(list_guests))
+        .route("/guests", post(create_guest));
 
-    let user_routes = Router::new().route("/api/emails", post(register_email));
+    let user_routes = Router::new().route("/emails", post(register_email));
 
     match &state.secret {
         Some(secret) => {
