@@ -5,8 +5,7 @@ use std::{env, fmt};
 use axum::Router;
 use axum::extract::rejection::QueryRejection;
 use axum::http::StatusCode;
-use axum::response::IntoResponse;
-use axum::routing::get;
+use tower_http::services::ServeDir;
 
 use crate::database::Database;
 
@@ -96,23 +95,6 @@ impl fmt::Display for Custom {
     }
 }
 
-/// Handler that provides the static CSS file for the site.
-async fn style() -> impl IntoResponse {
-    #[cfg(not(debug_assertions))]
-    let css = include_str!("../assets/style.css");
-
-    #[cfg(debug_assertions)]
-    let css = std::fs::read_to_string("assets/style.css").unwrap();
-
-    (StatusCode::OK, [("Content-Type", "text/css")], css)
-}
-
-/// Handler that provides the favicon for the site.
-async fn favicon() -> impl IntoResponse {
-    let data = include_bytes!("../assets/favicon.ico");
-    (StatusCode::OK, [("Content-Type", "image/x-icon")], data)
-}
-
 #[tokio::main]
 async fn main() {
     let filter = env_logger::Env::default().default_filter_or("info");
@@ -124,9 +106,7 @@ async fn main() {
         Err(error) => panic!("{error}"),
     };
 
-    let mut router = Router::new()
-        .route("/style.css", get(style))
-        .route("/favicon.ico", get(favicon));
+    let mut router = Router::new().fallback_service(ServeDir::new("assets"));
 
     let state = AppState::new().await;
     router = router.merge(api::router(&state));
