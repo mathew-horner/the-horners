@@ -22,7 +22,7 @@ pub struct Guest {
 
 #[derive(Clone)]
 pub struct Database {
-    pub(crate) pool: SqlitePool,
+    pub pool: SqlitePool,
 }
 
 impl Database {
@@ -134,7 +134,7 @@ impl Database {
 /// This scheme provides enough randomization to make collisions and
 /// brute-forcing of codes acceptably difficult, while still keeping
 /// the codes short enough to be user friendly.
-pub(crate) fn generate_code() -> String {
+pub fn generate_code() -> String {
     let chars = rand::rng().sample_iter(Alphanumeric).take(4).map(char::from);
     chars.collect::<String>().to_uppercase()
 }

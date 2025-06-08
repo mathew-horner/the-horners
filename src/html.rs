@@ -84,3 +84,85 @@ async fn save_the_date(
     let template = SaveTheDate { party, code: query.code.clone(), email_provided };
     Ok(Html(template.render().map_err(Error::from)?))
 }
+
+#[cfg(test)]
+mod test {
+    use axum::http::header::CONTENT_TYPE;
+    use scraper::{Html, Selector};
+    use serial_test::serial;
+    use tower::Service;
+
+    use super::*;
+    use crate::api::test::{RequestHelper, ResponseHelper, SECRET, setup};
+    use crate::api::{CreateInvite, Invite};
+
+    #[tokio::test]
+    #[serial]
+    async fn save_the_date() {
+        const EMAIL: &'static str = "jack@example.com";
+        const PARTY: &'static str = "Jack and Jill";
+
+        let (mut app, state) = setup().await;
+
+        // Delete existing invites so we can assume there is only one
+        sqlx::query("DELETE FROM invites WHERE party = $1")
+            .bind(PARTY)
+            .execute(&state.db.pool)
+            .await
+            .unwrap();
+
+        // Create new invite
+        let request = Request::builder()
+            .method("POST")
+            .uri("/api/invites")
+            .bearer_token(SECRET)
+            .json(&CreateInvite { party: PARTY.to_owned() });
+        app.call(request).await.unwrap();
+
+        // List invites and find our code
+        let request =
+            Request::builder().method("GET").uri("/api/invites").bearer_token(SECRET).no_body();
+        let invites: Vec<Invite> = app.call(request).await.unwrap().into_json().await;
+        let code = invites.into_iter().find(|invite| invite.party == PARTY).unwrap().code;
+
+        // Request save the date page
+        let request =
+            Request::builder().method("GET").uri(format!("/save-the-date?code={code}")).no_body();
+        let html = app.call(request).await.unwrap().into_string().await;
+        let html = Html::parse_document(&html);
+
+        // Check sentiment
+        let selector = Selector::parse("#sentiment").unwrap();
+        let sentiment = html.select(&selector).next().unwrap();
+        assert_eq!(
+            sentiment.inner_html().trim(),
+            format!("{PARTY}, we would love for you to join us at our wedding!")
+        );
+
+        // Check email message
+        let selector = Selector::parse("#please-join > label").unwrap();
+        let label = html.select(&selector).next().unwrap();
+        assert_eq!(label.inner_html().trim(), "Please join our mailing list!");
+
+        // Simulate email submission
+        let request = Request::builder()
+            .method("POST")
+            .uri("/api/emails")
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(format!("code={code}&email={EMAIL}"))
+            .unwrap();
+        app.call(request).await.unwrap();
+
+        // Check email message again
+        let request =
+            Request::builder().method("GET").uri(format!("/save-the-date?code={code}")).no_body();
+        let html = app.call(request).await.unwrap().into_string().await;
+        let html = Html::parse_document(&html);
+        let selector = Selector::parse("#please-join > label").unwrap();
+        let label = html.select(&selector).next().unwrap();
+        assert_eq!(
+            label.inner_html().trim(),
+            "✅ Thanks for providing your email! You may add multiple."
+        );
+    }
+}

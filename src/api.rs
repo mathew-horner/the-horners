@@ -83,14 +83,14 @@ async fn valid_code(state: &AppState, code: &str) -> Result<bool, Error> {
 // Route DTOs
 
 #[derive(Deserialize, Serialize)]
-struct CreateInvite {
-    party: String,
+pub struct CreateInvite {
+    pub party: String,
 }
 
-#[derive(Serialize)]
-struct Invite {
-    code: String,
-    party: String,
+#[derive(Deserialize, Serialize)]
+pub struct Invite {
+    pub code: String,
+    pub party: String,
 }
 
 impl From<database::Invite> for Invite {
@@ -182,29 +182,29 @@ async fn list_emails(State(state): State<AppState>) -> Result<impl IntoResponse,
 }
 
 #[cfg(test)]
-mod test {
+pub mod test {
     use axum::body::Body;
     use axum::http::Request;
     use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
     use axum::http::request::Builder as RequestBuilder;
+    use serde::de::DeserializeOwned;
     use serial_test::serial;
     use tower::Service;
 
     use super::*;
 
     /// Test value to use for shared secret authentication.
-    const SECRET: &'static str = "s3cr3t";
+    pub const SECRET: &'static str = "s3cr3t";
 
     /// Codes can only be 4 characters, so one with 5 will never be valid.
     const INVALID_CODE: &'static str = "ZZZZZ";
 
-    async fn setup() -> Router {
+    pub async fn setup() -> (Router, AppState) {
         unsafe { std::env::set_var("SECRET", SECRET) };
-        let (app, _) = crate::init().await;
-        app
+        crate::init().await
     }
 
-    trait RequestHelper {
+    pub trait RequestHelper {
         /// Builds a JSON request with the right `Content-Type` header.
         fn json<T: Serialize>(self, value: &T) -> Request<Body>;
 
@@ -231,13 +231,33 @@ mod test {
         }
     }
 
+    pub trait ResponseHelper {
+        /// Consume the response and return its body parsed to JSON.
+        async fn into_json<T: DeserializeOwned>(self) -> T;
+
+        /// Consume the response and return its body as text.
+        async fn into_string(self) -> String;
+    }
+
+    impl ResponseHelper for Response<Body> {
+        async fn into_json<T: DeserializeOwned>(self) -> T {
+            let data = axum::body::to_bytes(self.into_body(), usize::MAX).await.unwrap();
+            serde_json::from_slice(&data).unwrap()
+        }
+
+        async fn into_string(self) -> String {
+            let data = axum::body::to_bytes(self.into_body(), usize::MAX).await.unwrap();
+            std::str::from_utf8(&data).unwrap().to_owned()
+        }
+    }
+
     /// Ensures a route requires shared secret authentication.
     async fn test_auth(
         method: &'static str,
         uri: &'static str,
         finish: impl Fn(RequestBuilder) -> Request<Body>,
     ) {
-        let mut app = setup().await;
+        let (mut app, _) = setup().await;
 
         // Unauthenticated request
         let request = finish(Request::builder().method(method).uri(uri));
@@ -253,7 +273,7 @@ mod test {
         let request = Request::builder().method(method).uri(uri).bearer_token(SECRET);
         let request = finish(request);
         let response = app.call(request).await.unwrap();
-        assert!(response.status().is_success(), "expected 200 series, got {}", response.status());
+        assert!(response.status().is_success(), "expected success, got {}", response.status());
     }
 
     mod create_invite {
@@ -291,7 +311,7 @@ mod test {
         #[tokio::test]
         #[serial]
         async fn requires_valid_code() {
-            let mut app = setup().await;
+            let (mut app, _) = setup().await;
 
             // Request with invalid code
             let guest =
@@ -313,11 +333,7 @@ mod test {
                 .bearer_token(SECRET)
                 .json(&guest);
             let response = app.call(request).await.unwrap();
-            assert!(
-                response.status().is_success(),
-                "expected 200 series, got {}",
-                response.status()
-            );
+            assert!(response.status().is_success(), "expected success, got {}", response.status());
         }
     }
 
@@ -337,7 +353,7 @@ mod test {
         #[tokio::test]
         #[serial]
         async fn only_requires_valid_code() {
-            let mut app = setup().await;
+            let (mut app, _) = setup().await;
 
             // Request with invalid code
             let request = Request::builder()
@@ -359,7 +375,7 @@ mod test {
             let response = app.call(request).await.unwrap();
             assert!(
                 response.status().is_redirection(),
-                "expected 300 series, got {}",
+                "expected redirection, got {}",
                 response.status()
             );
         }
