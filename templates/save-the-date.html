@@ -20,11 +20,17 @@
     <p id="sentiment">{{ party }}, we would love for you to join us at our wedding!</p>
     <p id="details">We know that coming to Hawaii for our wedding is asking a lot. While we would really miss you being there, we <i>completely</i> understand if you can't make it.<br/><br/>If you are certain that you won't be able to, please let us know. The final headcount is not due to the venue until 2 weeks before the wedding, and we will be sending out digital invitations with the ability to RSVP at a later time, so there is no rush on a decision!</p>
     <form id="please-join" action="/api/emails" method="POST"> 
-      <label for="email">Please join our mailing list!</label>
+      <label for="email">
+        {% if email_provided %}
+        ✅ Thanks for providing your email! You may add multiple.
+        {% else %}
+        Please join our mailing list!
+        {% endif %}
+      </label>
       <div>
         <input id="email" name="email" type="email" />
         <input name="code" value={{ code }} type="hidden" />
-        <input type="submit" value="Join" />
+        <input type="submit" value="Submit" />
       </div>
     </form>
     <p id="invite-to-follow">formal invitation to follow!</p>

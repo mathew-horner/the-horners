@@ -128,6 +128,15 @@ impl Database {
             .await
             .map_err(Error::Database)
     }
+
+    pub async fn email_provided(&self, code: &str) -> Result<bool, Error> {
+        let email_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM emails WHERE code = $1")
+            .bind(code)
+            .fetch_one(&self.pool)
+            .await?;
+
+        Ok(email_count > 0)
+    }
 }
 
 /// Generate a randomized 4-character alphanumeric code for invites.

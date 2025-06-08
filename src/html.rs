@@ -7,9 +7,6 @@ use serde::Deserialize;
 
 use crate::{AppState, Error};
 
-#[cfg(debug_assertions)]
-use crate::debug;
-
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(home))
@@ -61,6 +58,7 @@ async fn home() -> Result<impl IntoResponse, HtmlError> {
 struct SaveTheDate {
     party: String,
     code: String,
+    email_provided: bool,
 }
 
 #[derive(Deserialize)]
@@ -79,18 +77,16 @@ async fn save_the_date(
     .await
     .map_err(Error::from)?;
 
-    #[cfg(not(debug_assertions))]
-    let party = state.db.party(&query.code).await?;
-
     #[cfg(debug_assertions)]
-    let party = match query.code.as_str() {
-        debug::CODE => debug::NAME.to_owned(),
-        code => state.db.party(code).await?,
-    };
+    state.db.debug_invite().await;
+
+    let party = state.db.party(&query.code).await?;
+    let email_provided = state.db.email_provided(&query.code).await?;
 
     let template = SaveTheDate {
         party,
         code: query.code.clone(),
+        email_provided,
     };
     Ok(Html(template.render().map_err(Error::from)?))
 }
