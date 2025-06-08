@@ -68,7 +68,7 @@ impl Database {
 
     pub async fn create_invite(&self, party: &str) -> Result<(), Error> {
         let code = generate_code();
-        sqlx::query("INSERT INTO invites (code, party) VALUES ($1, $2)")
+        sqlx::query("INSERT INTO invites (code, party) VALUES ($1, $2) ON CONFLICT DO NOTHING")
             .bind(code)
             .bind(party)
             .execute(&self.pool)
@@ -95,7 +95,7 @@ impl Database {
     }
 
     pub async fn create_guest(&self, code: &str, full_name: &str) -> Result<(), Error> {
-        sqlx::query("INSERT INTO guests (code, full_name) VALUES ($1, $2)")
+        sqlx::query("INSERT INTO guests (code, full_name) VALUES ($1, $2) ON CONFLICT DO NOTHING")
             .bind(code)
             .bind(full_name)
             .execute(&self.pool)
@@ -144,7 +144,7 @@ impl Database {
 /// This scheme provides enough randomization to make collisions and
 /// brute-forcing of codes acceptably difficult, while still keeping
 /// the codes short enough to be user friendly.
-fn generate_code() -> String {
+pub(crate) fn generate_code() -> String {
     rand::rng()
         .sample_iter(Alphanumeric)
         .take(4)

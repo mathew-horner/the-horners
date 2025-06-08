@@ -95,6 +95,14 @@ impl fmt::Display for Custom {
     }
 }
 
+async fn init() -> (Router, AppState) {
+    let state = AppState::new().await;
+    let mut router = Router::new().fallback_service(ServeDir::new("assets"));
+    router = router.merge(html::router());
+    router = router.nest("/api", api::router(&state));
+    (router.with_state(state.clone()), state)
+}
+
 #[tokio::main]
 async fn main() {
     let filter = env_logger::Env::default().default_filter_or("info");
@@ -106,14 +114,7 @@ async fn main() {
         Err(error) => panic!("{error}"),
     };
 
-    let mut router = Router::new().fallback_service(ServeDir::new("assets"));
-
-    let state = AppState::new().await;
-    router = router.merge(html::router());
-    router = router.nest("/api", api::router(&state));
-
-    let app = router.with_state(state);
-
+    let (app, _) = init().await;
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port))
         .await
         .unwrap();

@@ -17,8 +17,8 @@ pub fn router(state: &AppState) -> Router<AppState> {
         .route("/invites", post(create_invite))
         .route("/invites", get(list_invites))
         .route("/emails", get(list_emails))
-        .route("/guests", get(list_guests))
-        .route("/guests", post(create_guest));
+        .route("/guests", post(create_guest))
+        .route("/guests", get(list_guests));
 
     let user_routes = Router::new().route("/emails", post(register_email));
 
@@ -88,7 +88,7 @@ async fn valid_code(state: &AppState, code: &str) -> Result<bool, Error> {
 // ----------
 // Route DTOs
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 struct CreateInvite {
     party: String,
 }
@@ -108,7 +108,7 @@ impl From<database::Invite> for Invite {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 struct CreateGuest {
     code: String,
     full_name: String,
@@ -188,4 +188,219 @@ async fn register_email(
 async fn list_emails(State(state): State<AppState>) -> Result<impl IntoResponse, JsonError> {
     let emails = state.db.list_emails().await?;
     Ok(Json(emails))
+}
+
+#[cfg(test)]
+mod test {
+    use axum::body::Body;
+    use axum::http::Request;
+    use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
+    use axum::http::request::Builder as RequestBuilder;
+    use serial_test::serial;
+    use tower::Service;
+
+    use super::*;
+
+    /// Test value to use for shared secret authentication.
+    const SECRET: &'static str = "s3cr3t";
+
+    /// Codes can only be 4 characters, so one with 5 will never be valid.
+    const INVALID_CODE: &'static str = "ZZZZZ";
+
+    async fn setup() -> Router {
+        unsafe { std::env::set_var("SECRET", SECRET) };
+        let (app, _) = crate::init().await;
+        app
+    }
+
+    trait RequestHelper {
+        /// Builds a JSON request with the right `Content-Type` header.
+        fn json<T: Serialize>(self, value: &T) -> Request<Body>;
+
+        /// Builds a request with no body.
+        fn no_body(self) -> Request<Body>;
+
+        /// Adds `Authorization: Bearer <token>` to the request.
+        fn bearer_token(self, token: &str) -> RequestBuilder;
+    }
+
+    impl RequestHelper for RequestBuilder {
+        fn json<T: Serialize>(self, value: &T) -> Request<Body> {
+            self.header(CONTENT_TYPE, "application/json")
+                .body(Body::new(serde_json::to_string(value).unwrap()))
+                .unwrap()
+        }
+
+        fn no_body(self) -> Request<Body> {
+            self.body(Body::empty()).unwrap()
+        }
+
+        fn bearer_token(self, token: &str) -> RequestBuilder {
+            self.header(AUTHORIZATION, format!("Bearer {token}"))
+        }
+    }
+
+    /// Ensures a route requires shared secret authentication.
+    async fn test_auth(
+        method: &'static str,
+        uri: &'static str,
+        finish: impl Fn(RequestBuilder) -> Request<Body>,
+    ) {
+        let mut app = setup().await;
+
+        // Unauthenticated request
+        let request = finish(Request::builder().method(method).uri(uri));
+        let response = app.call(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+        // Request with incorrect secret
+        let request = finish(
+            Request::builder()
+                .method(method)
+                .uri(uri)
+                .bearer_token("bad-secret"),
+        );
+        let response = app.call(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+        // Authenticated request
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .bearer_token(SECRET);
+        let request = finish(request);
+        let response = app.call(request).await.unwrap();
+        assert!(
+            response.status().is_success(),
+            "expected 200 series, got {}",
+            response.status()
+        );
+    }
+
+    mod create_invite {
+        use super::*;
+
+        #[tokio::test]
+        #[serial]
+        async fn requires_secret() {
+            let invite = CreateInvite {
+                party: "Jack and Jill".to_owned(),
+            };
+            test_auth("POST", "/api/invites", |builder| builder.json(&invite)).await;
+        }
+    }
+
+    mod list_invites {
+        use super::*;
+
+        #[tokio::test]
+        #[serial]
+        async fn requires_secret() {
+            test_auth("GET", "/api/invites", |builder| builder.no_body()).await;
+        }
+    }
+
+    mod create_guest {
+        use super::*;
+
+        #[tokio::test]
+        #[serial]
+        async fn requires_secret() {
+            let guest = CreateGuest {
+                code: debug::CODE.to_owned(),
+                full_name: "Jack Smith".to_owned(),
+            };
+            test_auth("POST", "/api/guests", |builder| builder.json(&guest)).await;
+        }
+
+        #[tokio::test]
+        #[serial]
+        async fn requires_valid_code() {
+            let mut app = setup().await;
+
+            // Request with invalid code
+            let guest = CreateGuest {
+                code: INVALID_CODE.to_owned(),
+                full_name: "Jane Doe".to_owned(),
+            };
+            let request = Request::builder()
+                .method("POST")
+                .uri("/api/guests")
+                .bearer_token(SECRET)
+                .json(&guest);
+            let response = app.call(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+            // Request with valid code
+            let guest = CreateGuest {
+                code: debug::CODE.to_owned(),
+                full_name: "Jane Doe".to_owned(),
+            };
+            let request = Request::builder()
+                .method("POST")
+                .uri("/api/guests")
+                .bearer_token(SECRET)
+                .json(&guest);
+            let response = app.call(request).await.unwrap();
+            assert!(
+                response.status().is_success(),
+                "expected 200 series, got {}",
+                response.status()
+            );
+        }
+    }
+
+    mod list_guests {
+        use super::*;
+
+        #[tokio::test]
+        #[serial]
+        async fn requires_secret() {
+            test_auth("GET", "/api/guests", |builder| builder.no_body()).await;
+        }
+    }
+
+    mod register_email {
+        use super::*;
+
+        #[tokio::test]
+        #[serial]
+        async fn only_requires_valid_code() {
+            let mut app = setup().await;
+
+            // Request with invalid code
+            let request = Request::builder()
+                .method("POST")
+                .uri("/api/emails")
+                .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(format!("code={INVALID_CODE}&email=address@example.com"))
+                .unwrap();
+            let response = app.call(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+            // Request with valid code
+            let request = Request::builder()
+                .method("POST")
+                .uri("/api/emails")
+                .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(format!("code={}&email=address@example.com", debug::CODE))
+                .unwrap();
+            let response = app.call(request).await.unwrap();
+            assert!(
+                response.status().is_redirection(),
+                "expected 300 series, got {}",
+                response.status()
+            );
+        }
+    }
+
+    mod list_emails {
+        use super::*;
+
+        #[tokio::test]
+        #[serial]
+        async fn requires_secret() {
+            test_auth("GET", "/api/emails", |builder| builder.no_body()).await;
+        }
+    }
 }
