@@ -17,6 +17,7 @@ pub fn router(state: &AppState) -> Router<AppState> {
         .route("/invites", post(create_invite))
         .route("/invites", get(list_invites))
         .route("/emails", get(list_emails))
+        .route("/missing-emails", get(list_missing_emails))
         .route("/guests", post(create_guest))
         .route("/guests", get(list_guests));
 
@@ -179,6 +180,13 @@ async fn register_email(
 async fn list_emails(State(state): State<AppState>) -> Result<impl IntoResponse, JsonError> {
     let emails = state.db.list_emails().await?;
     Ok(Json(emails))
+}
+
+async fn list_missing_emails(
+    State(state): State<AppState>,
+) -> Result<impl IntoResponse, JsonError> {
+    let missing_emails = state.db.list_missing_emails().await?;
+    Ok(Json(missing_emails))
 }
 
 #[cfg(test)]
@@ -388,6 +396,16 @@ pub mod test {
         #[serial]
         async fn requires_secret() {
             test_auth("GET", "/api/emails", |builder| builder.no_body()).await;
+        }
+    }
+
+    mod list_missing_emails {
+        use super::*;
+
+        #[tokio::test]
+        #[serial]
+        async fn requires_secret() {
+            test_auth("GET", "/api/missing-emails", |builder| builder.no_body()).await;
         }
     }
 }

@@ -119,6 +119,24 @@ impl Database {
             .map_err(Error::Database)
     }
 
+    pub async fn list_missing_emails(&self) -> Result<Vec<String>, Error> {
+        sqlx::query_scalar(
+            r#"
+            SELECT party FROM (
+                SELECT invites.code, party, COUNT(*) as "count"
+                FROM invites
+                JOIN emails ON emails.code = invites.code
+                GROUP BY invites.code
+            )
+            WHERE count = 0
+            "#,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .inspect_err(|error| println!("{error:?}"))
+        .map_err(Error::Database)
+    }
+
     pub async fn email_provided(&self, code: &str) -> Result<bool, Error> {
         let email_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM emails WHERE code = $1")
             .bind(code)
