@@ -18,5 +18,5 @@ tower = "0.5.2"
 tower-http = { version = "0.6.6", features = ["auth", "fs", "validate-request"] }
 
 [dev-dependencies]
-scraper = "0.23.1"
+scraper = "0.24.0"
 serial_test = "3.2.0"
