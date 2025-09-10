@@ -122,13 +122,9 @@ impl Database {
     pub async fn list_missing_emails(&self) -> Result<Vec<String>, Error> {
         sqlx::query_scalar(
             r#"
-            SELECT party FROM (
-                SELECT invites.code, party, COUNT(*) as "count"
-                FROM invites
-                JOIN emails ON emails.code = invites.code
-                GROUP BY invites.code
-            )
-            WHERE count = 0
+            SELECT party FROM invites
+            LEFT JOIN emails ON emails.code = invites.code
+            WHERE email IS NULL
             "#,
         )
         .fetch_all(&self.pool)
