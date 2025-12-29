@@ -82,6 +82,10 @@ input[type = "email"] {
     color: var(--pink);
 }
 
+.pink {
+    color: var(--pink);
+}
+
 #save-the-date {
     display: flex;
     flex-direction: column;
@@ -130,22 +134,25 @@ input[type = "email"] {
     font-size: 0.875rem;
 }
 
-#please-join {
+form {
     display: flex;
     flex-direction: column;
-    align-items: center;
     gap: 1rem;
     font-size: var(--text-small);
 }
 
-#please-join > label {
+form > label {
     font-weight: bold;
 }
 
-#please-join > div {
+form > div {
     display: flex;
     align-items: stretch;
     gap: 0.5rem;
+}
+
+#please-join {
+    align-items: center;
 }
 
 #invite-to-follow {
@@ -157,3 +164,29 @@ input[type = "email"] {
     text-align: center;
 }
 
+#rsvp {
+    min-width: 500px;
+}
+
+#rsvp > input[type = "submit"] {
+    align-self: center;
+}
+
+#rsvp > h1 {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    font-weight: 400;
+    font-size: var(--text-large);
+    font-family: var(--cursive);
+}
+
+#rsvp > h1 > *:last-child {
+    margin-left: 10px;
+}
+
+#rsvp {
+    border: solid 1px white;
+    padding: 2rem;
+    margin: 2rem;
+}

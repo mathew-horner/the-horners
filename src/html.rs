@@ -8,7 +8,10 @@ use serde::Deserialize;
 use crate::{AppState, Error};
 
 pub fn router() -> Router<AppState> {
-    Router::new().route("/", get(home)).route("/save-the-date", get(save_the_date))
+    Router::new()
+        .route("/", get(home))
+        .route("/save-the-date", get(save_the_date))
+        .route("/rsvp", get(rsvp))
 }
 
 /// Returns the error in HTML format; used in HTML page router handlers.
@@ -82,6 +85,18 @@ async fn save_the_date(
     let email_provided = state.db.email_provided(&query.code).await?;
 
     let template = SaveTheDate { party, code: query.code.clone(), email_provided };
+    Ok(Html(template.render().map_err(Error::from)?))
+}
+
+#[derive(Template)]
+#[template(path = "rsvp.html")]
+struct Rsvp;
+
+async fn rsvp(
+    State(state): State<AppState>,
+    request: Request,
+) -> Result<impl IntoResponse, HtmlError> {
+    let template = Rsvp;
     Ok(Html(template.render().map_err(Error::from)?))
 }
 

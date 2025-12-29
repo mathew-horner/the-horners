@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block body %}
+<body class="center">
+<main>
+  <form id="rsvp" class="constrain-width">
+    <h1>
+        <span>Please</span>
+        <span class="pink">RSVP</span>
+        <span>for the party of</span>
+        <span class="pink">Coby & Hayley</span>
+    </h1>
+    <label>Are you attending?</label>
+    <div>
+      <div>
+        <input id="yes" name="are-you-attending" type="radio" />
+        <label for="yes">Yes</label>
+      </div>
+      <div>
+        <input id="no" name="are-you-attending" type="radio" />
+        <label for="no">No</label>
+      </div>
+    </div>
+    <label for="attendees">Please list all attendees in your party:</label>
+    <input id="attendees" type="text" />
+    <input type="submit" value="Submit" />
+  </form>
+</main>
+</body>
+{% endblock %}
